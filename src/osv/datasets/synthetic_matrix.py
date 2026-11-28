@@ -81,6 +81,26 @@ SCENARIOS: dict[str, dict] = {
     "blue_pen_no_stamp": dict(pen=_BLUE, stamp=None, group="unstamped"),
 }
 
+# M1c role-swap scenarios (added 28 November 2026 after the private customer-scan audit found a
+# coloured signature over a black stamp deleted and reported ``cleaned``). Kept in a separate
+# registry so ``SCENARIOS``, ``matrix_cases`` and the archived M1b comparison are unchanged; the
+# random streams of existing scenarios are unaffected. All content is fictional and generated.
+_GRAY_STAMP = (118, 118, 122)
+_VIOLET_PEN = (96, 40, 150)
+ROLE_SCENARIOS: dict[str, dict] = {
+    # Coloured handwriting over a neutral stamp: the roles the colour prior assumes are reversed.
+    "blue_pen_black_stamp": dict(pen=_BLUE, stamp=_BLACK, group="role_reversed"),
+    "blue_pen_gray_stamp": dict(pen=_BLUE, stamp=_GRAY_STAMP, group="role_reversed"),
+    "violet_pen_black_stamp": dict(pen=_VIOLET_PEN, stamp=_BLACK, group="role_reversed"),
+    "blue_pen_black_stamp_printed": dict(pen=_BLUE, stamp=_BLACK, printed=True, group="role_reversed"),
+    # Unstamped coloured handwriting crossing printed neutral content (signature line, form text).
+    "blue_pen_printed_no_stamp": dict(pen=_BLUE, stamp=None, printed=True, group="unstamped_printed"),
+    # Role-swapped control: neutral handwriting over a coloured stamp, with printed content.
+    "blue_stamp_black_pen_printed": dict(pen=_BLACK, stamp=_BLUE, printed=True, group="different_colour"),
+    "red_stamp_black_pen_printed": dict(pen=_BLACK, stamp=_RED, printed=True, group="different_colour"),
+}
+ALL_SCENARIOS: dict[str, dict] = {**SCENARIOS, **ROLE_SCENARIOS}
+
 
 def matrix_cases(seeds) -> list[tuple[str, str, str, int]]:
     """All (scenario, mixture, geometry, seed) tuples for a seed group."""
@@ -183,6 +203,30 @@ def _mark_alpha(rng: np.random.Generator, kind: str, h: int, w: int,
     raise ValueError(kind)
 
 
+def _printed_alpha(rng: np.random.Generator, h: int, w: int, pen_alpha: np.ndarray) -> tuple[np.ndarray, dict]:
+    """Printed neutral content touching the handwriting: a signature rule through the lower part
+    of the strokes and one row of text-like blocks through the upper part (fictional layout)."""
+    canvas = np.zeros((h * _SS, w * _SS), np.uint8)
+    ys = np.nonzero(pen_alpha >= _MASK_THRESHOLD)[0]
+    y_rule = float(np.quantile(ys, rng.uniform(0.70, 0.85)))
+    y_text = float(np.quantile(ys, rng.uniform(0.10, 0.25)))
+    thick = rng.uniform(1.2, 2.0)
+    p1 = (int(round(0.04 * w * _SS)), int(round((y_rule - thick / 2) * _SS)))
+    p2 = (int(round(0.96 * w * _SS)), int(round((y_rule + thick / 2) * _SS)))
+    cv2.rectangle(canvas, p1, p2, 255, -1)
+    x, x_end = rng.uniform(0.04, 0.12) * w, rng.uniform(0.55, 0.75) * w
+    glyph_h = rng.uniform(6.0, 8.0)
+    while x < x_end:
+        gw = rng.uniform(3.0, 7.0)
+        q1 = (int(round(x * _SS)), int(round((y_text - glyph_h / 2) * _SS)))
+        q2 = (int(round((x + gw) * _SS)), int(round((y_text + glyph_h / 2) * _SS)))
+        cv2.rectangle(canvas, q1, q2, 255, max(1, int(round(1.3 * _SS))))
+        x += gw + rng.uniform(1.5, 3.0) + (rng.uniform(4.0, 7.0) if rng.random() < 0.18 else 0.0)
+    meta = {"printed": "rule_and_text_row", "rule_y": round(y_rule, 2), "text_y": round(y_text, 2),
+            "rule_thickness": round(thick, 3), "glyph_height": round(glyph_h, 3)}
+    return _downsample(canvas, h, w), meta
+
+
 def _shift(channel: np.ndarray, dy: float) -> np.ndarray:
     m = np.float32([[1, 0, 0], [0, 1, dy]])
     return cv2.warpAffine(channel, m, (channel.shape[1], channel.shape[0]), flags=cv2.INTER_LINEAR,
@@ -192,11 +236,11 @@ def _shift(channel: np.ndarray, dy: float) -> np.ndarray:
 def make_case(scenario: str, mixture: str, geometry: str, seed: int, size: tuple[int, int] = (240, 480)) -> Fixture:
     """Generate one matrix case deterministically. Same seed and geometry give the same pen,
     stamp shape and mark across scenarios and mixtures (paired comparisons)."""
-    if scenario not in SCENARIOS:
+    if scenario not in ALL_SCENARIOS:
         raise ValueError(f"unknown scenario {scenario!r}")
     if mixture not in MIXTURES:
         raise ValueError(f"unknown mixture {mixture!r}")
-    spec = SCENARIOS[scenario]
+    spec = ALL_SCENARIOS[scenario]
     stamped = spec["stamp"] is not None
     if stamped and geometry not in GEOMETRIES:
         raise ValueError(f"unknown geometry {geometry!r}")
@@ -205,7 +249,7 @@ def make_case(scenario: str, mixture: str, geometry: str, seed: int, size: tuple
     h, w = size
     geo_id = {"none": 0, "round": 1, "rect": 2}[geometry]
     shape_rng = np.random.default_rng([int(seed), geo_id, 104729])
-    look_rng = np.random.default_rng([int(seed), list(SCENARIOS).index(scenario), MIXTURES.index(mixture), 15485863])
+    look_rng = np.random.default_rng([int(seed), list(ALL_SCENARIOS).index(scenario), MIXTURES.index(mixture), 15485863])
 
     pen_alpha = _pen_alpha(shape_rng, h, w)
     stamp_alpha = np.zeros((h, w), np.float32)
@@ -215,6 +259,10 @@ def make_case(scenario: str, mixture: str, geometry: str, seed: int, size: tuple
     mark_meta = None
     if spec.get("mark"):
         mark_alpha, mark_meta = _mark_alpha(shape_rng, spec["mark"], h, w, pen_alpha, stamp_alpha)
+    if spec.get("printed"):
+        # Own stream: pen and stamp geometry stay identical to the paired unprinted scenarios.
+        printed_alpha, mark_meta = _printed_alpha(np.random.default_rng([int(seed), geo_id, 271828]), h, w, pen_alpha)
+        mark_alpha = np.maximum(mark_alpha, printed_alpha)
 
     pen_rgb = _jitter_colour(look_rng, spec["pen"])
     stamp_rgb = _jitter_colour(look_rng, spec["stamp"]) if stamped else None
