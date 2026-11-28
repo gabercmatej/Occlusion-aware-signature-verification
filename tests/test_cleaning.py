@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from osv.datasets.synthetic_fixtures import KINDS, cleaning_metrics, make_fixture, stamp_support_with_margin
+from osv.evaluation.proposal_controls import apply_proposal_for_evaluation
 from osv.preprocessing.stamp_removal import remove_stamp
 from osv.segmentation.stamp_estimate import estimate_stamp
 
@@ -27,8 +28,15 @@ CEIL_PEN_LOSS_OUTSIDE_OVERLAP = 0.001
 
 
 def run(image, region=None):
+    """Product path (remover 0.3.0, R-M1c): never applies a deletion."""
     est = estimate_stamp(image, stamp_region=region)
     return est, remove_stamp(image, est)
+
+
+def run_proposal(image, region=None):
+    """Evaluation-only: applies the estimator's proposal (remover 0.2.0 logic) to measure it."""
+    est = estimate_stamp(image, stamp_region=region)
+    return est, apply_proposal_for_evaluation(image, est)
 
 
 def gt_bbox(fixture):
@@ -91,7 +99,7 @@ def test_no_stamp_is_exact_noop(seed):
 @pytest.mark.parametrize("seed", SEEDS)
 def test_coloured_stamp_over_black_pen(kind, seed):
     fx = make_fixture(kind, seed)
-    est, res = run(fx.image)
+    est, res = run_proposal(fx.image)
     m = cleaning_metrics(fx, res.intervention_mask, res.change_map, est.ambiguous_mask)
     # Exact: pen pixels untouched by any stamp ink (2 px blur margin) are never changed.
     assert m["pen_changed_away_from_stamp"] == 0
@@ -154,7 +162,7 @@ def test_region_hint_limits_deletion_to_region(seed):
     fx = make_fixture("red_stamp_black_pen", seed)
     x, y, w, h = gt_bbox(fx)
     region = (x, y, w // 2, h)  # deliberately only half of the stamp
-    est, res = run(fx.image, region)
+    est, res = run_proposal(fx.image, region)
     inside = np.zeros(fx.stamp_mask.shape, bool)
     inside[y:y + h, x:x + w // 2] = True
     assert res.intervention_mask.any()
@@ -256,7 +264,7 @@ def test_unrelated_mark_does_not_break_coloured_stamp_over_black_pen(kind, seed)
     with or without an unrelated mark elsewhere."""
     fx = make_fixture(kind, seed)
     mark = UNRELATED_MARKS["reported_top_left"]
-    est, res = run(with_mark(fx.image, mark))
+    est, res = run_proposal(with_mark(fx.image, mark))
     assert not mark_touches_drawn_ink(fx, mark)
     m = cleaning_metrics(fx, res.intervention_mask, res.change_map, est.ambiguous_mask)
     assert est.action == "delete"

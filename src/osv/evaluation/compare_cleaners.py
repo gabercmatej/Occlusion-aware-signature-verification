@@ -1,5 +1,10 @@
 """Repeatable comparison of cleaning methods on the M1b synthetic matrix (evaluation only).
 
+Since remover 0.3.0 (R-M1c) the product never applies a deletion, so these metrics measure the
+estimators' *proposals*, applied through the evaluation-only path
+:mod:`osv.evaluation.proposal_controls` (remover 0.2.0 logic) on fictional images. ``status`` is
+the proposal status; ``product_status`` is what the product reports for the same image.
+
 Each cleaner receives only the case image. Scenario, mixture, geometry, seed and ground truth
 are attached to the result row *after* cleaning, for grouping and metrics.
 """
@@ -21,6 +26,9 @@ from osv.datasets.synthetic_matrix import (
     DEV_SEEDS, GEOMETRIES, HELDOUT_SEEDS, MATRIX_VERSION, MIXTURES, SCENARIOS, make_case, matrix_cases,
 )
 from osv.evaluation.cleaning_metrics import case_metrics
+from osv.evaluation.proposal_controls import LABEL as PROPOSAL_LABEL
+from osv.evaluation.proposal_controls import VERSION as PROPOSAL_VERSION
+from osv.evaluation.proposal_controls import apply_proposal_for_evaluation
 
 SPLITS = {"dev": DEV_SEEDS, "heldout": HELDOUT_SEEDS}
 DAMAGE_PX = 1  # any changed handwriting pixel counts as damage in the case counts
@@ -30,12 +38,14 @@ def run_case(scenario: str, mixture: str, geometry: str, seed: int, method: str)
     fx = make_case(scenario, mixture, geometry, seed)
     image = fx.image.copy()
     t0 = time.perf_counter()
-    est, res = clean_image(image, method=method)
+    est, product = clean_image(image, method=method)
     runtime_ms = (time.perf_counter() - t0) * 1000.0
+    res = apply_proposal_for_evaluation(image, est)
     m = case_metrics(fx, res.intervention_mask, res.change_map, est.ambiguous_mask)
     m.update({
         "scenario": scenario, "group": SCENARIOS[scenario]["group"], "mixture": mixture,
         "geometry": geometry, "seed": seed, "method": method, "status": res.status,
+        "product_status": product.status, PROPOSAL_LABEL: True,
         "action": est.action, "reasons": list(res.reasons),
         "separability": None if est.separability is None else round(float(est.separability), 6),
         "diagnostics": {k: v for k, v in est.stats.items() if not isinstance(v, (list, dict))},
@@ -165,7 +175,9 @@ def config_record(split: str, methods) -> dict:
                                 "parameters": asdict(od_estimate.ODParams())},
         },
         "methods_run": list(methods),
-        "remover": {"name": stamp_removal.REMOVER_NAME, "version": stamp_removal.REMOVER_VERSION},
+        "remover": {"name": stamp_removal.REMOVER_NAME, "version": stamp_removal.REMOVER_VERSION,
+                    "metrics_measure": f"{PROPOSAL_LABEL}: estimator proposals applied with remover logic "
+                                       f"{PROPOSAL_VERSION} on fictional cases; the product (R-M1c) applies none"},
         "reviewer_region": None,
         "inputs_to_cleaner": "case image only",
         "environment": {

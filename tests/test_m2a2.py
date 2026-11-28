@@ -229,7 +229,7 @@ def test_half_retained_evidence_stays_defined(tmp_path):
 
 def test_comparable_spread_equals_all_pixel_spread_without_query_exclusion(tmp_path):
     r = run_case(make_case(tmp_path, refs_a(4), render_instance(1, 10)), tmp_path / "o")
-    assert r["schema_version"] == "m2a-case-0.3"
+    assert r["schema_version"] == "m2a-case-0.4"
     assert r["query"]["cleaner"]["status"] == "no_stamp_detected"
     spread = r["reference_spread"]
     assert spread["all_pixels"]["summary"] == spread["excluding_query_flagged"]["summary"]
@@ -297,7 +297,7 @@ def test_provenance_writes_proposed_mask_separately(tmp_path):
     out = tmp_path / "o"
     assert main(["clean", str(src), "--out", str(out)]) == 0
     rep = json.loads((out / "report.json").read_text())
-    assert rep["schema_version"] == "1.2"
+    assert rep["schema_version"] == "1.3"
     assert rep["status"] == "review" and rep["metrics"]["changed_pixels"] == 0
     assert "proposed_intervention_mask" in rep["artifacts"]
     assert np.array(Image.open(out / "proposed_intervention_mask.png")).any()

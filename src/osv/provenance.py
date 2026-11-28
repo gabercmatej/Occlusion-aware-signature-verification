@@ -27,7 +27,7 @@ from osv.preprocessing.image_io import load_image
 from osv.preprocessing.stamp_removal import REMOVER_NAME, REMOVER_VERSION, CleaningResult
 from osv.segmentation.stamp_estimate import StampEstimate
 
-SCHEMA_VERSION = "1.2"  # 1.1 (M1b): cleaner.method; 1.2 (M2a.2): input.decoded, proposed_intervention_mask, review = untouched
+SCHEMA_VERSION = "1.3"  # 1.3 (R-M1c): remover 0.3.0 applies no deletion; policy recorded; 1.1 (M1b): cleaner.method; 1.2 (M2a.2): input.decoded, proposed_intervention_mask, review = untouched
 
 STATUS_MEANING = {
     "no_stamp_detected": (
@@ -39,9 +39,10 @@ STATUS_MEANING = {
         "Coloured stamp pixels were deleted (set to the local paper tone). Overlap pixels were kept "
         "and marked ambiguous. Deleted pixels may have hidden handwriting; nothing was restored."
     ),
-    "review": ("The cleaner could not separate stamp from handwriting reliably; see reasons. No pixel "
-               "was changed: the output equals the decoded input. A rejected deletion, if any, is in "
-               "proposed_intervention_mask and was not applied."),
+    "review": ("The cleaner could not separate stamp from handwriting reliably, or (reason "
+               "ink_roles_not_established) automatic deletion is disabled because the cleaner cannot tell "
+               "which ink is the stamp; see reasons. No pixel was changed: the output equals the decoded "
+               "input. A deletion, if one was proposed, is in proposed_intervention_mask: proposed, not applied."),
 }
 
 SEPARABILITY_DEFINITION = {
@@ -135,7 +136,8 @@ def write_artifacts(original_path, estimate: StampEstimate, result: CleaningResu
             "method": estimate.method,
             "estimator": {"name": estimate.estimator_name, "version": estimate.estimator_version,
                           "parameters": estimate.params_dict()},
-            "remover": {"name": REMOVER_NAME, "version": REMOVER_VERSION, "method": "deletion to local paper tone; no inpainting"},
+            "remover": {"name": REMOVER_NAME, "version": REMOVER_VERSION, "method": "deletion to local paper tone; no inpainting",
+                        "policy": "R-M1c: no deletion is applied automatically; proposals are kept as proposed_intervention_mask"},
             "uses_only": "input image pixels and the optional reviewer stamp region",
         },
         "status": result.status,
@@ -150,7 +152,7 @@ def write_artifacts(original_path, estimate: StampEstimate, result: CleaningResu
             "ink_fraction_changed": "estimated ink that the cleaner deleted",
             "change_map": "max absolute RGB difference between cleaned and decoded original, per pixel",
             "intervention_mask": "pixels actually deleted (set to paper tone)",
-            "proposed_intervention_mask": "deletion proposed by the estimator but rejected by the remover's own checks; not applied",
+            "proposed_intervention_mask": "deletion proposed by the estimator; proposed, not applied (rejected by the remover's checks, or withheld under R-M1c: ink_roles_not_established)",
             "dimensions": "width/height are display-oriented (EXIF applied); input.decoded records stored size and orientation",
             "separability": SEPARABILITY_DEFINITION[estimate.method],
         },

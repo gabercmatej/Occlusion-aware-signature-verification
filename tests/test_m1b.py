@@ -21,6 +21,7 @@ from osv.datasets.synthetic_matrix import (
     DEV_SEEDS, HELDOUT_SEEDS, MIXTURES, SCENARIOS, make_case, matrix_cases,
 )
 from osv.evaluation import cleaning_metrics as em
+from osv.evaluation.proposal_controls import clean_image_for_evaluation
 from osv.evaluation.compare_cleaners import markdown, run_case, summarize
 from osv.segmentation.od_estimate import ESTIMATOR_NAME as OD_NAME
 from osv.segmentation.od_estimate import estimate_stamp_od
@@ -176,7 +177,7 @@ def test_od_different_colour_removes_without_pen_damage_outside_overlap(scenario
     for geo in ("round", "rect"):
         for s in DEV:
             fx = make_case(scenario, mixture, geo, s)
-            est, res = clean_image(fx.image, method="optical-density")
+            est, res = clean_image_for_evaluation(fx.image, method="optical-density")
             m = em.case_metrics(fx, res.intervention_mask, res.change_map, est.ambiguous_mask)
             assert m["pen_changed_outside_overlap_pixels"] == 0
             assert m["pen_changed_away_from_stamp"] == 0
@@ -188,7 +189,7 @@ def test_od_faint_multiplicative_floor():
     for geo in ("round", "rect"):
         for s in DEV:
             fx = make_case("faint_violet_jpeg", "multiplicative", geo, s)
-            est, res = clean_image(fx.image, method="optical-density")
+            est, res = clean_image_for_evaluation(fx.image, method="optical-density")
             m = em.case_metrics(fx, res.intervention_mask, res.change_map, est.ambiguous_mask)
             assert res.status == "cleaned" and m["stamp_only_removed"] >= OD_FLOOR_FAINT_MULT
             assert m["pen_changed_pixels"] == 0
@@ -244,7 +245,7 @@ def test_known_limitation_touching_mark_optical_density(method):
     fx = make_fixture("blue_stamp_blue_pen", 1)
     image = fx.image.copy()
     image[190:232, 380:472] = 20
-    est, res = clean_image(image, method=method)
+    est, res = clean_image_for_evaluation(image, method=method)
     assert int(((res.change_map > 0) & fx.pen_mask).sum()) == 0
 
 
@@ -271,7 +272,7 @@ def test_cli_method_recorded_in_provenance(tmp_path):
         assert k in rb["estimate_stats"]
     assert "optical-density" in rb["definitions"]["separability"]
     assert (tmp_path / "b" / "original.png").read_bytes() == src.read_bytes()
-    assert rb["schema_version"] == "1.2"
+    assert rb["schema_version"] == "1.3"
 
 
 def test_cli_od_byte_identical_reruns(tmp_path):

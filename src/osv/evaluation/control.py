@@ -24,6 +24,11 @@ not the effect of deletion alone. B versus C is the effect of predicted exclusio
 Arms are joined by a stable comparison identity (partition, claimed writer, role, query writer,
 query path and file hash), never by row position or count. B and C are recomputed and checked
 against an archived E004 run, comparison by comparison.
+
+E004 and E005 ran with remover 0.2.0. Since remover 0.3.0 (R-M1c) ``prepare_query`` applies no
+deletion, so a rerun of these frozen configurations differs from the archive for every query
+that was previously ``cleaned``; the archive check reports those as mismatches rather than
+hiding them. The archived results are not overwritten.
 """
 
 from __future__ import annotations

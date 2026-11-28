@@ -47,6 +47,7 @@ from PIL import Image
 from osv.cleaning import DEFAULT_METHOD, METHODS, clean_image
 from osv.datasets.synthetic_fixtures import KINDS, cleaning_metrics, make_fixture
 from osv.preprocessing.stamp_removal import remove_stamp
+from osv.evaluation.proposal_controls import apply_proposal_for_evaluation
 from osv.preprocessing.image_io import load_image
 from osv.provenance import sha256_file, write_artifacts
 from osv.segmentation.stamp_estimate import estimate_stamp
@@ -76,7 +77,7 @@ def cmd_clean(args: argparse.Namespace) -> int:
     print(f"meaning: {report['status_meaning']}")
     print(f"reasons: {', '.join(result.reasons) or '-'}")
     print(f"changed pixels: {m['changed_pixels']} of {m['image_pixels']}"
-          + (f" (proposed deletion of {m['proposed_intervention_pixels']} px rejected, not applied)"
+          + (f" (deletion of {m['proposed_intervention_pixels']} px proposed, not applied)"
              if m.get("proposed_intervention_pixels") else ""))
     print(f"ink reliable/ambiguous/changed: {m['ink_fraction_reliable']} / {m['ink_fraction_ambiguous']} / {m['ink_fraction_changed']}")
     print(f"artifacts: {args.out}")
@@ -98,7 +99,7 @@ def measure(seeds: int) -> dict:
         for seed in range(seeds):
             fx = make_fixture(kind, seed)
             est = estimate_stamp(fx.image)
-            res = remove_stamp(fx.image, est)
+            res = apply_proposal_for_evaluation(fx.image, est)  # fictional fixtures only; measures the proposal
             m = cleaning_metrics(fx, res.intervention_mask, res.change_map, est.ambiguous_mask)
             m.update(status=res.status, reasons=list(res.reasons), seed=seed)
             rows.setdefault(kind, []).append(m)
@@ -115,6 +116,7 @@ def _summ(values: list) -> str:
 def cmd_measure(args: argparse.Namespace) -> int:
     rows = measure(args.seeds)
     print(f"Synthetic fixtures, seeds 0-{args.seeds - 1}, no reviewer region. Mean [min, max].")
+    print("EVALUATION ONLY: estimator proposals applied to fictional fixtures; the product (R-M1c) applies no deletion.")
     print("| kind | statuses | stamp-only removed | stamp-only unflagged residue | pen loss outside overlap | pen loss in overlap | overlap marked ambiguous | pen changed away from stamp (px, max) |")
     print("|---|---|---|---|---|---|---|---|")
     for kind, rs in rows.items():

@@ -220,7 +220,7 @@ def test_comparison_reports_undefined_rows_when_query_evidence_is_gone(tmp_path)
 def test_query_and_reference_use_the_same_support_and_report_it(tmp_path):
     q = render_instance(1, 10, stamped=True)
     r = run_case(make_case(tmp_path, refs_a(3), q), tmp_path / "o")
-    assert r["schema_version"] == "m2a-case-0.3"
+    assert r["schema_version"] == "m2a-case-0.4"
     c = r["comparison"]
     sup = c["descriptor_support"]
     assert sup["footprint_radius_px"] == 5 and "reflect-101" in sup["rule"]

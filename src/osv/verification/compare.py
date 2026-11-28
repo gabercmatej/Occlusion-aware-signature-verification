@@ -63,7 +63,7 @@ from PIL import Image
 from osv.cleaning import clean_image
 from osv.preprocessing.image_io import COORDINATE_CONVENTION, LoadedImage, load_image
 from osv.preprocessing.normalise import NormalisedImage, NormaliseParams, normalise
-from osv.preprocessing.stamp_removal import CleaningResult
+from osv.preprocessing.stamp_removal import REMOVER_VERSION, CleaningResult
 from osv.provenance import STATUS_MEANING, sha256_file, write_artifacts
 from osv.segmentation.stamp_estimate import StampEstimate, validate_region
 from osv.verification.descriptor import GridOrientationDescriptor
@@ -73,7 +73,7 @@ from osv.verification.pairs import (
     MIN_RETAINED_EVIDENCE_SHARE, PAIR_SUPPORT_RULE, RETAINED_EVIDENCE_NOTE, compare_pair, describe_normalised,
 )
 
-REPORT_SCHEMA_VERSION = "m2a-case-0.3"
+REPORT_SCHEMA_VERSION = "m2a-case-0.4"  # 0.4: cleaner.remover_version (R-M1c)
 COMPARISON_VERSION = "0.3.0"
 EXCLUSION_DILATION_PX = 2
 LOW_SUPPORTED_INK_SHARE = 0.5  # provisional, descriptive
@@ -98,7 +98,7 @@ GENERAL_LIMITATIONS = (
 STATUS_LIMITATIONS = {
     "no_stamp_detected": "Cleaner status no_stamp_detected: nothing was changed; this does not mean the query is free of stamp ink.",
     "cleaned": "Cleaner status cleaned: pixels were deleted; deleted areas may have hidden handwriting, and handwriting damage is not detectable by the cleaner itself.",
-    "review": "Cleaner status review: stamp and handwriting were not separated reliably and no pixel was changed; the compared image still contains any stamp ink. Proposed deletions are only excluded, not applied. Distances are diagnostic only.",
+    "review": "Cleaner status review: stamp and handwriting were not separated reliably, or automatic deletion is disabled because ink roles are not established (R-M1c), and no pixel was changed; the compared image still contains any stamp ink. Proposed deletions are only excluded, not applied. Distances are diagnostic only.",
 }
 
 _PREPARED = object()
@@ -345,7 +345,7 @@ def run_case(manifest_path, out_dir, params: NormaliseParams = NormaliseParams()
             **manifest.query.record(),
             "image": query.loaded.record(),
             "normalisation": n.record(),
-            "cleaner": {"method": query.method, "status": status, "status_meaning": STATUS_MEANING[status],
+            "cleaner": {"method": query.method, "remover_version": REMOVER_VERSION, "status": status, "status_meaning": STATUS_MEANING[status],
                         "reasons": list(query.result.reasons), "metrics": query.result.metrics,
                         "artifacts_dir": "query_cleaning", "report_sha256": sha256_file(out_dir / "query_cleaning" / "report.json")},
             "evidence": evidence,

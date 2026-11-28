@@ -366,9 +366,14 @@ def test_query_is_compared_after_cleaning(tmp_path):
     q = render_instance(1, 10, stamped=True)
     m = load_manifest(make_case(tmp_path, refs_a(3), q))
     cq = prepare_query(m.query, "chroma")
-    assert cq.result.status == "cleaned" and cq.result.metrics["changed_pixels"] > 0
+    # R-M1c (remover 0.3.0): the cleaner always runs, but its deletion is proposed, not applied.
+    assert cq.result.status == "review" and "ink_roles_not_established" in cq.result.reasons
+    assert cq.result.metrics["changed_pixels"] == 0 and np.array_equal(cq.result.cleaned, cq.loaded.rgb)
+    assert cq.result.proposed_intervention_mask.any()
     assert np.array_equal(cq.normalised.darkness, normalise(cq.result.cleaned).darkness)
-    assert not np.array_equal(cq.normalised.darkness, normalise(q).darkness)
+    # the withheld proposal is still excluded from the descriptor support (uncertainty kept)
+    prop = cq.normalised.masks["proposed_intervention_mask"]
+    assert prop.any() and not (prop & ~cq.exclusion).any()
 
 
 _FORBIDDEN_KEYS = ("verdict", "probability", "is_genuine", "is_forged", "authentic", "safe", "decision")
@@ -387,7 +392,7 @@ def _walk(obj, path=""):
 
 @pytest.mark.parametrize("query_kind,status", [
     ("no_stamp", "no_stamp_detected"),
-    ("red_stamp_black_pen", "cleaned"),
+    ("red_stamp_black_pen", "review"),  # R-M1c: proposal withheld (was "cleaned" before remover 0.3.0)
     ("blue_stamp_blue_pen", "review"),
 ])
 def test_status_propagation_without_safety_claims(tmp_path, query_kind, status):
