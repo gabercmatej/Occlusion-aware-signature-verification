@@ -16,6 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+research = ["torch==2.15.0"]  # E006 learned segmenter only; the product does not import torch
 
 [tool.setuptools.packages.find]
 where = ["src"]
