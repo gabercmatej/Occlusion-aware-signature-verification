@@ -1,0 +1,212 @@
+{
+ "experiment_id": "E006",
+ "version": "1.1",
+ "frozen_on": "2026-11-28",
+ "title": "Role-aware ink segmentation on synthetic overlaps (feasibility; small U-Net from scratch)",
+ "status_note": "Research feasibility experiment. Not a product cleaner. Product remover R-M1c (0.3.0) stays active regardless of the outcome; promotion needs a later explicit owner decision.",
+ "approvals": "Owner, 28 November 2026: R-M1c; torch==2.15.0 in .venv; train a small U-Net from scratch on Mendeley v1 development writers + procedural stamps/print; validation writers for selection and bounded diagnostics; at most two runs of <= 4 h each, <= 8 h total incl. smoke tests; read-only descriptive reuse of the 20 audited customer development crops after freezing.",
+ "e004_config": "experiments/configs/E004-m2b-clean-benchmark.json",
+ "dataset": {
+  "name": "Offline Handwriting Signature",
+  "version": 1,
+  "doi": "10.17632/ghvhwcpkbg.1",
+  "licence": "CC BY 4.0"
+ },
+ "generator_version": "e006-0.1.0",
+ "working_size_hw": [
+  256,
+  512
+ ],
+ "allocation": {
+  "rule": "validation writers ordered by sha256('E006:<writer>'); first half selection, second half diagnostic",
+  "writers": {
+   "train": 204,
+   "selection": 51,
+   "diagnostic": 51
+  },
+  "writer_lists_sha256": {
+   "train": "afab3bce882a5818c68292ada7c6615231ad96740d63dc5373f35fe6ab98d838",
+   "selection": "932747008908b48e900a3e88cbeaf4d952807eede08edcb5155f4952e1c579aa",
+   "diagnostic": "155f366f059ff5164ea50bd39c2c2c1c48762d9181162d34b746f7e075089dab"
+  },
+  "instances": {
+   "train": 5610,
+   "selection": 51,
+   "diagnostic": 102
+  },
+  "instance_lists_sha256": {
+   "train": "b7b714aac722b3c0cc5d0d4d5ba19c3fc5927a70028ebdd1a7e0255e85c251b3",
+   "selection": "e82c43a01dad78390bc77e353e4e7ed0cb73f409f85fd4bbe6797b7ff23768d8",
+   "diagnostic": "f362c2978279a2c4274a09f20953106d3c10d74a5821bf345f303224d6bb68cc"
+  },
+  "e004_test_writers_used": 0
+ },
+ "families": {
+  "all": [
+   "round",
+   "oval",
+   "rect"
+  ],
+  "train_and_selection": [
+   "round",
+   "oval"
+  ],
+  "withheld": "rect"
+ },
+ "seed_bases": {
+  "train": 1000000,
+  "selection": 2000000,
+  "diagnostic": 3000000
+ },
+ "supervision": {
+  "targets": [
+   "pen",
+   "stamp",
+   "print",
+   "hidden"
+  ],
+  "representation": "multilabel sigmoid per pixel; overlap = pen & (stamp | print); hidden = latent ink whose transmitted share under later opaque layers < 0.5 (alpha_over_scan only)",
+  "latent_threshold": 0.5,
+  "pen_training_target_alpha": 0.25,
+  "pen_alpha_source": "estimated from the clean Mendeley scan (darkness relative to paper p95, normalised by the 2nd percentile of dark pixels, < 0.1 set to 0); label noise, not annotation; pen recoloured"
+ },
+ "training": {
+  "channels": [
+   16,
+   32,
+   64,
+   128,
+   192
+  ],
+  "parameters": 1577828,
+  "batch_size": 16,
+  "lr": 0.002,
+  "weight_decay": 0.0001,
+  "schedule": "OneCycle (pct_start 0.05) over max_steps",
+  "max_steps": 16000,
+  "max_minutes": 200,
+  "torch_seed": 20261128,
+  "workers": 7,
+  "log_every": 50,
+  "eval_every": 1000,
+  "selection_stride": 5,
+  "loss": "BCE with pos_weight (pen 3, stamp 2, print 2, hidden 5) + 0.5 * soft Dice on pen and stamp",
+  "checkpoint_rule": "best.pt = lowest selection loss (fixed subset: every 5th selection case); frozen for threshold selection",
+  "budget": "at most two runs, each <= 4 h, all training incl. smoke tests <= 8 h; no architecture search"
+ },
+ "threshold_selection": {
+  "data": "all selection cases (E004 validation, selection half; families round/oval)",
+  "fixed": {
+   "t_hidden": 0.3,
+   "t_any": 0.5,
+   "min_stamp_pixels": 150
+  },
+  "grid": {
+   "t_stamp": [
+    0.7,
+    0.8,
+    0.9
+   ],
+   "t_pen": [
+    0.1,
+    0.2,
+    0.35
+   ],
+   "guard_radius": [
+    1,
+    2
+   ],
+   "max_uncertain_share": [
+    0.35,
+    0.5,
+    0.7
+   ]
+  },
+  "constraints": [
+   "role_reversed: pen_loss <= 0.01 in >= 97% of cases and no applied case with pen_loss > 0.05",
+   "same_colour: every case pen_loss <= 0.01 or no deletion applied",
+   "unstamped and unstamped_printed: mean pen_loss <= 0.005"
+  ],
+  "objective": "maximise mean stamp_only_removed over different_colour cases; tie-break lower mean pen_loss over all stamped cases",
+  "fallback": "if no grid point meets the constraints, select the point with the fewest role-reversed cases above 1% pen loss and report that the selection constraints were not met"
+ },
+ "plans": {
+  "selection": {
+   "cases": 1428,
+   "by_group": {
+    "different_colour": 306,
+    "role_reversed": 408,
+    "same_colour": 204,
+    "similar_colour": 102,
+    "unstamped": 204,
+    "unstamped_printed": 204
+   },
+   "stamped_by_family": {
+    "round": 510,
+    "oval": 510
+   }
+  },
+  "diagnostic": {
+   "cases": 2856,
+   "by_group": {
+    "different_colour": 612,
+    "role_reversed": 816,
+    "same_colour": 408,
+    "similar_colour": 204,
+    "unstamped": 408,
+    "unstamped_printed": 408
+   },
+   "stamped_by_family": {
+    "round": 680,
+    "oval": 680,
+    "rect": 680
+   }
+  }
+ },
+ "arms": {
+  "learned": "frozen best.pt + frozen thresholds, applied via evaluation-only path",
+  "chroma": "classical chroma proposal, remover 0.2.0 logic (evaluation-only)",
+  "optical-density": "classical OD proposal, remover 0.2.0 logic (evaluation-only)",
+  "r_m1c": "product remover 0.3.0 with chroma estimate: no deletion",
+  "oracle": "true stamp-only pixels (stamp latent, not pen alpha>=0.25, not print) deleted; UNAVAILABLE IN REAL USE"
+ },
+ "metrics": {
+  "pen_loss": "changed & pen / pen (latent pen alpha >= 0.5)",
+  "pen_loss_overlap": "denominator pen & (stamp | print)",
+  "pen_loss_non_overlap": "denominator pen & ~(stamp | print)",
+  "pen_edge_loss": "0.15 <= pen alpha < 0.5",
+  "stamp_only_removed": "changed & stamp_only / stamp_only; stamp_only = stamp latent & ~(pen alpha >= 0.25) & ~print",
+  "stamp_only_unflagged_residue": "stamp_only neither changed nor flagged (stamp estimate | ambiguous | intervention | proposed)",
+  "pen_skeleton_survival": "skeleton of latent pen within 1 px of surviving pen pixels (pen & ~changed); retained stamp/print never count",
+  "pen_components_added_proxy": "8-connected components of surviving pen minus those of pen; PROXY for broken strokes",
+  "pen_retained_unflagged": "pen pixels neither changed nor flagged: evidence left for comparison",
+  "deletion_applied": "any changed pixel (case-level coverage)",
+  "review_rate": "share of cases with status review",
+  "overlap_in_ambiguous / hidden_in_ambiguous": "calibration proxies: true overlap / hidden pixels inside ambiguous_mask"
+ },
+ "gates": {
+  "evaluated_on": "diagnostic cases only, once, after checkpoint and thresholds are frozen",
+  "C1_role_reversed": "over all role_reversed cases: pen_loss <= 0.01 in >= 95% AND no case with deletion applied and pen_loss > 0.05; must also hold on the withheld-family (rect) role_reversed subset",
+  "C2_different_colour": "mean stamp_only_removed (no-deletion cases count 0) >= max(chroma, OD) - 0.05 AND learned mean pen_loss <= the mean pen_loss of that better classical arm",
+  "C3_same_colour": "every same_colour case: pen_loss <= 0.01 or no deletion applied",
+  "C4_coverage": "deletion applied in >= 50% of stamped cases",
+  "C5_customer_crops": "descriptive: no applied deletion visibly on handwriting in any of the 20 development crops"
+ },
+ "stop_conditions": [
+  "C1 fails",
+  "C1 met only by abstaining (no deletion) on > 80% of different_colour cases",
+  "synthetic success but visible handwriting deletion on any development crop",
+  "training budget exhausted (report incomplete run honestly)"
+ ],
+ "outcome_rule": "All of C1-C5 pass -> E006 'feasible on synthetic data', still not promoted; any failure -> R-M1c retained and E006 reported not ready for promotion. Gates are not relaxed after results.",
+ "customer_crops": "read-only, the 20 crops of the 25 November audit at their recorded coordinates; descriptive panels and change maps only; no tuning, no retraining, no accuracy claim; all artifacts in ignored data/company/",
+ "changes": [
+  "1.0 -> 1.1 (28 Nov 2026, after a 120-step smoke test measured ~0.67 s/step on MPS, before run 1): training.max_steps 18000 -> 16000 so the OneCycle schedule completes inside the 200-minute cap. No change to data, allocation, selection rule or gates."
+ ],
+ "smoke_test": {
+  "steps": 120,
+  "device": "mps",
+  "seconds_per_step_measured": 0.67,
+  "counts_against_budget": true
+ }
+}
