@@ -1,0 +1,160 @@
+{
+ "experiment_id": "E007",
+ "version": "1.0",
+ "frozen_on": "2026-11-30",
+ "title": "Signature extraction policy + letterform-interference data, matched fine-tune control (pilot)",
+ "status_note": "Research pilot. Product R-M1c unchanged. Protocol: docs/research/E007_PROTOCOL.md.",
+ "approvals": "Owner, 30 November 2026: experimental training on Mendeley v1 development writers + procedural assets, <=120 min total compute; inspection of the same 20 audited customer crops; private draft annotations. No customer training, new pages, installs, datasets or weights.",
+ "e006_config": "experiments/configs/E006-role-aware-segmentation.json",
+ "e006_selection": "experiments/results/e006/run1/selection/selection.json",
+ "init_checkpoint": "experiments/results/e006/run1/best.pt",
+ "init_checkpoint_sha256": "149d28e35d9e3ad9a0daaeeca86892fd946809958c8c94104afcf329d4cc52b5",
+ "generator_versions": {
+  "control": "e006-0.1.0",
+  "candidate": "e006-0.1.0 + e007-0.1.0 (50/50 per sample index)"
+ },
+ "training": {
+  "channels": [
+   16,
+   32,
+   64,
+   128,
+   192
+  ],
+  "batch_size": 16,
+  "lr": 0.0005,
+  "weight_decay": 0.0001,
+  "warmup_fraction": 0.03,
+  "schedule": "linear warm-up 3 % then cosine to 0 over max_steps",
+  "max_steps": 4200,
+  "max_minutes": 50,
+  "torch_seed": 20261130,
+  "workers": 3,
+  "log_every": 50,
+  "eval_every": 500,
+  "sel_stride_e006": 10,
+  "sel_stride_e007": 4,
+  "seed_base": 8000000,
+  "preview_after_minutes": 17,
+  "loss": "e006_train.loss_fn (BCE pos_weight 3/2/2/5 + 0.5 soft Dice pen/stamp)",
+  "checkpoint_rule": "final step (final.pt); no checkpoint selection"
+ },
+ "extraction_policy": {
+  "name": "signature_extraction_e007",
+  "version": "0.1.0",
+  "t_keep": 0.5,
+  "min_keep_pixels": 60,
+  "assist_group_radius": 3,
+  "note": "fixed a priori; not tuned for any arm"
+ },
+ "evaluation": {
+  "e006_diag_stride": 4,
+  "gallery_cases": [
+   {
+    "set": "e007",
+    "instance": 0,
+    "scenario": null,
+    "mixture": null
+   },
+   {
+    "set": "e007",
+    "instance": 1,
+    "scenario": null,
+    "mixture": null
+   },
+   {
+    "set": "e006",
+    "instance": 0,
+    "scenario": "dc_red_stamp_black_pen",
+    "mixture": "multiplicative"
+   },
+   {
+    "set": "e006",
+    "instance": 0,
+    "scenario": "rr_blue_pen_black_stamp",
+    "mixture": "multiplicative"
+   },
+   {
+    "set": "e006",
+    "instance": 0,
+    "scenario": "sc_blue_pen_blue_stamp",
+    "mixture": "multiplicative"
+   },
+   {
+    "set": "e006",
+    "instance": 0,
+    "scenario": "sc_black_pen_black_stamp",
+    "mixture": "alpha_over_scan"
+   },
+   {
+    "set": "e006",
+    "instance": 1,
+    "scenario": "rr_blue_pen_black_stamp",
+    "mixture": "multiplicative"
+   },
+   {
+    "set": "e006",
+    "instance": 0,
+    "scenario": "dc_blue_stamp_black_pen_printed",
+    "mixture": "alpha_over_scan"
+   },
+   {
+    "set": "e006",
+    "instance": 0,
+    "scenario": "unp_blue_pen_printed",
+    "mixture": "multiplicative"
+   },
+   {
+    "set": "e006",
+    "instance": 0,
+    "scenario": "un_blue_pen",
+    "mixture": "multiplicative"
+   }
+  ]
+ },
+ "frozen_checkpoints": {
+  "e006": {
+   "path": "experiments/results/e006/run1/best.pt",
+   "sha256": "149d28e35d9e3ad9a0daaeeca86892fd946809958c8c94104afcf329d4cc52b5"
+  },
+  "c_ctrl": {
+   "path": "experiments/results/e007/control/final.pt",
+   "sha256": "5cc4ac52e7ee38d55f9d7da42ee4c699d62a18cfeaf9f735941989267540c1d0"
+  },
+  "c": {
+   "path": "experiments/results/e007/candidate/final.pt",
+   "sha256": "0abd4e3d94b5e58aff8bd5d3d36f583c581b92477f8559302ce0a29e48a8166b"
+  }
+ },
+ "changes": [
+  {
+   "date": "2026-11-30",
+   "change": "max_steps for the control fixed to 3014 = candidate's final step (candidate was cut by the wall-clock cap after idle sleep); both arms therefore stop at the same step and LR-schedule point (cosine over 4200, not annealed to 0). Checkpoint hashes recorded after training, before any evaluation."
+  }
+ ],
+ "compute_log": [
+  {
+   "what": "benchmark, candidate recipe, 100 steps",
+   "minutes": 1.6,
+   "s_per_step": 0.57,
+   "mps_driver_alloc_gb": 4.49,
+   "max_rss_gb": 0.69,
+   "note": "E006 best.pt on E007 selection subset before fine-tuning: IoU pen 0.363, stamp 0.078, print 0.035"
+  },
+  {
+   "what": "candidate run",
+   "steps": 3014,
+   "wall_minutes": 59.2,
+   "stopped": "time_budget (50 min cap measured in wall clock)",
+   "note": "Mac idle-slept 3 times (63 s, 152 s, 922 s) during the run; wall clock counted in full. 4,200 planned steps not reached."
+  },
+  {
+   "what": "control run",
+   "steps": 3014,
+   "wall_minutes": 39.2,
+   "stopped": "max_steps set to the candidate's final step (matched)",
+   "note": "run under caffeinate -i (built-in) to prevent idle sleep"
+  }
+ ],
+ "compute_total_minutes": 100.0
+}
